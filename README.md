@@ -14,12 +14,12 @@
 
 Este proyecto nace de la ingeniería inversa del tráfico original y tiene como objetivo **revivir la experiencia online** del juego, permitiendo a los jugadores volver a conectarse a un servidor funcional.
 
-<img src="images/try-to-connecting-server" height=20>
+<img src="images/try-to-connecting-server.png" height=20>
 
 Anteriormente **Sonic Jump Fever** debía conetarse con a un servidor privativo de SEGA la cual se sincronizaba con el juego para actualizar rondas y cambios de ZONA (como `green_hill_zone`, `jungle_zone`, `blue_sky_zone` y `mechanical_zone`) en un tiempo determinado y recibir recompensas a traves de logros.
 
-<img src="images/current-zone" height=20>
-<img src="images/next-zone" height=20>
+<img src="images/current-zone.png" height=20>
+<img src="images/next-zone.png" height=20>
 
 La comunicación entre **SJF-Server** y el juego está hecha en Node.js y esto se logró parcheando el archivo `sonicjumpfever.so` del APK original ubicado en `lib/arm64-v8a`, `lib/armeabi`, `armeabi-v7a` (según la arquitectura), y se cambió la dirección URL del servidor (anteriormente era `https://prod.server.sjf.hla.sega.co.uk:8443/SJF23`) por una dirección IP independiente para ver el tráfico, las peticiones y llamadas que hacía al servidor.
 
