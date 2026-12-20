@@ -5,7 +5,7 @@ const path = require('path');
 const app = express();
 
 const { PORT, HOST, BASE_PATH, ACCESS_TOKEN, ZONE_STATE,
-  PLAYER, SETTINGS_URI, ROUND_DURATION_MS } = require('./config');
+        SETTINGS_URI, ROUND_DURATION_MS } = require('./config');
 
 app.use("/", (req, res, next) => {
   let raw = '';
