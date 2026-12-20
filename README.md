@@ -98,13 +98,6 @@ npm install
 node server.js
 ```
 
-Para comprobar el funcionamiento:
-
-```bash
-node test-handshake.js   # valida el algoritmo HMAC
-node test-client.js      # simula la secuencia completa del juego
-```
-
 <div align="center">
   <img src="images/screenshot.png" height=420>
 </div>
