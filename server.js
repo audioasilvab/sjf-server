@@ -500,8 +500,6 @@ app.get(['/v2.7/dialog/oauth', '/v2.7/dialog/oauth/'], (req, res) => {
 
   `;
 
-
-
   console.log(` FB OAuth emulado: state=${state ?? '-'}`);
   res.type('html').send(html);
 });
