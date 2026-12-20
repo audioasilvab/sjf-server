@@ -5,9 +5,9 @@ const path = require('path');
 const app = express();
 
 const { PORT, HOST, BASE_PATH, ACCESS_TOKEN, ZONE_STATE,
-        PLAYER, SETTINGS_URI, ROUND_DURATION_MS } = require('./config');
+  PLAYER, SETTINGS_URI, ROUND_DURATION_MS } = require('./config');
 
-app.use((req, res, next) => {
+app.use("/", (req, res, next) => {
   let raw = '';
   req.on('data', (chunk) => { raw += chunk.toString('binary'); });
   req.on('end', () => {
@@ -52,6 +52,8 @@ const SETTINGS  = require('./routes/settings');
 const PROFILE   = require('./routes/profile');
 const MESSAGES = require('./routes/messages');
 const INVITE_FRIENDS = require('./routes/invitefriend');
+// Importa la revisión de token y el guardado de cuentas.
+const { requireAccount, saveAccounts, accounts } = require('./accounts');
 
 app.use(BASE_PATH, HANDSHAKE);
 app.use(BASE_PATH, CONNECT);
@@ -61,136 +63,105 @@ app.use(BASE_PATH, MESSAGES);
 app.use(BASE_PATH, INVITE_FRIENDS);
 
 var FRIENDS = [
-  {
-    playerId: 2,
-    score: 0,
-    data: 0,
-    firstName: 'Juan Perea',
-    facebookId: '100002',
-    lastLogin: 1795221275330
-  },
-  {
-    playerId: 3,
-    score: 0,
-    data: 0,
-    firstName: 'Angel Ferrer',
-    facebookId: '100003',
-    lastLogin: 1795221275330
-  },
-  {
-    playerId: 4,
-    score: 0,
-    data: 0,
-    firstName: 'Jose Maestre',
-    facebookId: '100004',
-    lastLogin: 1795221275330
-  },
-  {
-    playerId: 5,
-    score: 0,
-    data: 0,
-    firstName: 'Edelyn Hernandez',
-    facebookId: '100005',
-    lastLogin: 1795221275330
-  },
-  {
-    playerId: 6,
-    score: 0,
-    data: 0,
-    firstName: 'Samuel Espinoza',
-    facebookId: '100006',
-    lastLogin: 1795221275330
-  },
-  {
-    playerId: 7,
-    score: 0,
-    data: 0,
-    firstName: 'Carla Villalobos',
-    facebookId: '100007',
-    lastLogin: 1795221275330
-  }
+
 ];
 
 var finRonda = false;
 
-app.post(`${BASE_PATH}/GetFriends.json`, (req, res) => {
+// Define la ruta POST /GetFriends.json.
+app.post(`${BASE_PATH}/GetFriends.json`, requireAccount, (req, res) => {
+  // Toma la lista de amigos.
   const list = FRIENDS;
-
+  // Muestra en consola cuántos amigos hay.
   console.log(` GetFriends: ${list.length} amigos`);
-  res.status(200).json({ status: 0, friends: list, accessToken: ACCESS_TOKEN });
+  // Responde con la lista de amigos.
+  res.status(200).json({
+    // Indica que todo salió bien.
+    status: 0,
+    // Devuelve la lista de amigos.
+    friends: list,
+    // Devuelve el token de la cuenta.
+    accessToken: req.account.accessToken
+  });
 });
 
-var score = 0, data = 0;
+// Guarda la última lista de puntuaciones.
 var listaGuardada = [];
 
-// type = 0 → leaderboard actual/pendiente (en curso, se está llenando).
-// type = 1 → snapshot de resultados anteriores (la clasificación ya cerrada,
-// la de la semana/evento pasado).
-app.post(`${BASE_PATH}/GetScores.json`, (req, res) => {
+// Define la ruta POST /GetScores.json.
+app.post(`${BASE_PATH}/GetScores.json`, requireAccount, (req, res) => {
+  // Toma el tipo de lista que pidió el cliente.
   let type = req.body.type;
+  // Toma la cuenta que ya encontró requireAccount.
+  const account = req.account;
+  // Lee la puntuación de esa cuenta.
+  const playerScore = Number(account.playerState.score) || 0;
+  // Lee el campo data de esa cuenta.
+  const playerData = Number(account.playerState.data) || 0;
+  // Crea una lista nueva de amigos con puntuaciones.
 
-  var nuevaLista = FRIENDS.map((friend) => {
-    let currentScore = friend.score;
-    let newScore = Math.floor((Math.random() * 350001));
-    return {
-      ...friend,
-      score: (newScore > currentScore) ? newScore : currentScore,
-      data: 0
+  let scores = [
+    // Agrega a este jugador.
+    {
+      // Guarda el número del jugador.
+      playerId: account.playerId,
+      // Usa la puntuación de la cuenta.
+      score: playerScore,
+      // Usa el campo data de la cuenta.
+      data: playerData
     }
+  ]
+  // Responde con la lista actual.
+  res.status(200).json({
+    // Indica que todo salió bien.
+    status: 0,
+    // Devuelve la lista.
+    scores,
+    // Devuelve el token de la cuenta.
+    accessToken: account.accessToken
   });
-
-  var scores;
-
-  if (type === 1) {
-
-    scores = listaGuardada;
-    
-    res.status(200).json({ status: 0, scores, accessToken: ACCESS_TOKEN });
-    
-    let listaReiniciada = FRIENDS.map((friend) => {
-      return {
-        ...friend,
-        score: 0,
-        data: 0
-      }
-    })
-
-    scores = [
-      {
-        playerId: 1,
-        score: 0,
-        data: 0
-      },
-      ...listaReiniciada
-    ]
-
-    score = 0;
-    data = 0;
-
-    FRIENDS = listaReiniciada;
-  } else {
-
-    scores = [
-      {
-        playerId: 1,
-        score: score,
-        data: data
-      },
-      ...nuevaLista
-    ]
-
-    FRIENDS = nuevaLista;
-    listaGuardada = scores;
-    res.status(200).json({ status: 0, scores, accessToken: ACCESS_TOKEN });
-  }
 });
 
-app.post(`${BASE_PATH}/PostScore.json`, (req, res) => {
+// Define la ruta POST /PostScore.json.
+app.post(`${BASE_PATH}/PostScore.json`, requireAccount, (req, res) => {
+  // Toma el cuerpo de la petición o un objeto vacío.
   const body = req.body || {};
-  score = body.score;
-  data = body.data;
+  // Toma la cuenta que ya encontró requireAccount.
+  const account = req.account;
+  // Lee la puntuación anterior de la cuenta.
+  const previousScore = Number(account.playerState.score) || 0;
+  // Lee la puntuación nueva enviada por el cliente.
+  const newScore = Number(body.score) || 0;
+  // Guarda la puntuación mayor entre la anterior y la nueva.
+  account.playerState.score = Math.max(previousScore, newScore);
+  // Revisa si el cliente envió el campo data.
+  if (body.data !== undefined) {
+    // Guarda el campo data en la cuenta.
+    account.playerState.data = body.data;
+  }
+  // Guarda la fecha de último cambio.
+  account.playerState.lastUpdate = Date.now();
+  // Guarda las cuentas en el archivo JSON.
+  saveAccounts();
+  // Responde si fue una puntuación alta.
+  res.status(200).json({
+    // Indica que todo salió bien.
+    status: 0,
+    // Dice si la puntuación nueva es mayor que la anterior.
+    isHighScore: newScore > previousScore,
+    // Devuelve el token de la cuenta.
+    accessToken: account.accessToken
+  });
+});
 
-  res.status(200).json({ status: 0, isHighScore: true, accessToken: ACCESS_TOKEN });
+app.get(['/v2.7/me', '/v2.7/me/'], (req, res) => {
+  console.log(` FB /me emulado: fields=${req.query.fields ?? '-'}`);
+
+  res.status(200).json({
+    id: '100001',                                     // Facebook ID
+    name: 'audioasilvab.06',                          // Facebook first name
+    link: `https://facebook.com/${'100001'}`
+  });
 });
 
 app.get(['/v2.7/dialog/oauth', '/v2.7/dialog/oauth/'], (req, res) => {
@@ -205,13 +176,13 @@ app.get(['/v2.7/dialog/oauth', '/v2.7/dialog/oauth/'], (req, res) => {
   // 2. Construir signed_request falso (base64 de un JSON)
   const payload = Buffer.from(JSON.stringify({
     user_id: userId,
-    issued_at: Math.floor(Date.now() / 1000)
+    issued_at: Date.now()
   }), 'utf8').toString('base64');
   const signedRequest = `x.${payload}`;
 
   // 3. Montar el fragmento (#...) que el cliente espera tras el redirect
   const params = new URLSearchParams();
-  params.set('access_token',  ACCESS_TOKEN + "s");
+  params.set('access_token',  "sadfsdsdf");
   params.set('expires_in',    '0');
   params.set('signed_request', signedRequest);
   params.set('granted_scopes', scope);
@@ -227,9 +198,309 @@ app.get(['/v2.7/dialog/oauth', '/v2.7/dialog/oauth/'], (req, res) => {
     .replace(/>/g, '&gt;');
   const script = JSON.stringify(target).replace(/</g, '\\u003c');
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Facebook</title></head>` +
+  let html = `<!doctype html><html><head><meta charset="utf-8"><title>Facebook</title></head>` +
     `<body><p>Redirigiendo...</p><p><a href="${href}">Continuar</a></p>` +
-    `<script>location.replace(${script});</script></body></html>`;
+    `<script>//location.replace(${script});</script></body></html>`;
+
+
+  html = `
+    <!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Iniciar sesión en Facebook | Facebook</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: Helvetica, Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #eceef5;
+      color: #141823;
+      font-size: 14px;
+      line-height: 1.34;
+    }
+
+    /* Barra superior azul marino clásica */
+    .header {
+      background-color: #3b5998;
+      background-image: linear-gradient(#4e69a2, #3b5998 50%);
+      border-bottom: 1px solid #133783;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .logo {
+      color: #ffffff;
+      font-size: 26px;
+      font-weight: bold;
+      letter-spacing: -1px;
+      text-decoration: none;
+      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    }
+
+    /* Banner amarillo/crema superior de descarga de app */
+    .app-banner {
+      background-color: #fff9d7;
+      border-bottom: 1px solid #e2c822;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: #333333;
+    }
+
+    .app-icon {
+      width: 24px;
+      height: 24px;
+      background-color: #3b5998;
+      color: #fff;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .app-banner a {
+      color: #3b5998;
+      text-decoration: none;
+      font-weight: bold;
+    }
+
+    /* Contenedor principal */
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 16px 12px;
+    }
+
+    /* Caja de inputs apilados */
+    .input-group {
+      background-color: #ffffff;
+      border: 1px solid #bdc7d8;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05);
+    }
+
+    .input-field {
+      width: 100%;
+      border: none;
+      padding: 12px;
+      font-size: 15px;
+      color: #141823;
+      outline: none;
+      display: block;
+    }
+
+    .input-field::placeholder {
+      color: #9197a3;
+    }
+
+    .input-divider {
+      height: 1px;
+      background-color: #e5e5e5;
+      width: 100%;
+    }
+
+    /* Botón principal de Iniciar Sesión */
+    .btn-login {
+      width: 100%;
+      background-color: #5b74a8;
+      background-image: linear-gradient(#637bad, #5872a7);
+      border: 1px solid #29447e;
+      border-bottom-color: #1a356e;
+      border-radius: 4px;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: bold;
+      padding: 10px;
+      cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-login:active {
+      background-color: #4f6aa3;
+      background-image: none;
+    }
+
+    /* Separador "o" */
+    .divider-or {
+      display: flex;
+      align-items: center;
+      text-align: center;
+      margin: 16px 0;
+      color: #4e5665;
+      font-size: 13px;
+    }
+
+    .divider-or::before,
+    .divider-or::after {
+      content: '';
+      flex: 1;
+      border-bottom: 1px solid #ccd0d5;
+    }
+
+    .divider-or span {
+      padding: 0 12px;
+    }
+
+    /* Botón verde de Crear cuenta */
+    .signup-wrapper {
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    .btn-signup {
+      display: inline-block;
+      background-color: #69a74e;
+      background-image: linear-gradient(#75ae5c, #67a54b);
+      border: 1px solid #3b6e22;
+      border-bottom-color: #2c5115;
+      border-radius: 4px;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: bold;
+      padding: 9px 18px;
+      text-decoration: none;
+      cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-signup:active {
+      background-color: #609946;
+      background-image: none;
+    }
+
+    /* Enlaces inferiores */
+    .help-links {
+      text-align: center;
+      font-size: 13px;
+      margin-bottom: 24px;
+    }
+
+    .help-links a {
+      color: #576b95;
+      text-decoration: none;
+      display: block;
+      margin-bottom: 8px;
+    }
+
+    .help-links a:hover {
+      text-decoration: underline;
+    }
+
+    /* Pie de página e idiomas */
+    .footer {
+      background-color: #ffffff;
+      border-top: 1px solid #d8dfea;
+      padding: 16px 12px 24px;
+      font-size: 12px;
+      color: #9197a3;
+    }
+
+    .lang-grid {
+      max-width: 480px;
+      margin: 0 auto 14px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 16px;
+      text-align: center;
+    }
+
+    .lang-grid a {
+      color: #576b95;
+      text-decoration: none;
+    }
+
+    .lang-grid .active-lang {
+      color: #9197a3;
+      font-weight: bold;
+    }
+
+    .copyright {
+      text-align: center;
+      font-size: 12px;
+      color: #9197a3;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <a href="#" class="logo">facebook</a>
+  </header>
+
+  
+
+  <main class="container">
+    <form onsubmit="event.preventDefault();">
+      <div class="input-group">
+        <input 
+          type="text" 
+          class="input-field" 
+          placeholder="Correo electrónico o teléfono" 
+          autocomplete="off"
+        >
+        <div class="input-divider"></div>
+        <input 
+          type="password" 
+          class="input-field" 
+          placeholder="Contraseña"
+        >
+      </div>
+
+      <button type="submit" class="btn-login">Iniciar sesión</button>
+    </form>
+
+    <div class="divider-or">
+      <span>o</span>
+    </div>
+
+    <div class="signup-wrapper">
+      <a href="${href}" class="btn-signup">Crear cuenta nueva</a>
+    </div>
+
+    <div class="help-links">
+      <a href="#">¿Has olvidado la contraseña?</a>
+      <a href="#">Servicio de ayuda</a>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="lang-grid">
+      <span class="active-lang">Español</span>
+      <a href="#">English (US)</a>
+      <a href="#">Português (Brasil)</a>
+      <a href="#">Français (France)</a>
+      <a href="#">Deutsch</a>
+      <a href="#">Italiano</a>
+      <a href="#">العربية</a>
+      <a href="#">Más idiomas…</a>
+    </div>
+    <div class="copyright">
+      Facebook ©2014
+    </div>
+  </footer>
+
+</body>
+</html>
+
+  `;
+
+
 
   console.log(` FB OAuth emulado: state=${state ?? '-'}`);
   res.type('html').send(html);
@@ -238,9 +509,7 @@ app.get(['/v2.7/dialog/oauth', '/v2.7/dialog/oauth/'], (req, res) => {
 
 app.get(['/p/:id', '/p/:id/'], (req, res, next) => {
   const id = String(req.params.id || '0');
-
-  console.log("=========== AVATARES =============");
-  console.log(id)
+  console.log('picture: ', id)
 
   sharp(path.join(__dirname, `avatars/${id}.png`))
     .resize(100, 80, { fit: 'cover' })
@@ -255,15 +524,7 @@ app.get(['/p/:id', '/p/:id/'], (req, res, next) => {
     .catch(next);
 });
 
-app.get(['/v2.7/me', '/v2.7/me/'], (req, res) => {
-  //console.log(` FB /me emulado: fields=${fbFirst(req.query.fields) ?? '-'}`);
 
-  res.status(200).json({
-    id: '100001',                                     // Facebook ID
-    name: 'audioasilvab.06',                          // Facebook first name
-    link: `https://facebook.com/${'100001'}`
-  });
-});
 
 app.use('/v2.7', (req, res) => {
   console.log(` FB Graph emulado: ${req.method} ${req.originalUrl}`);
